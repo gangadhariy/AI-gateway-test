@@ -10,8 +10,8 @@ WORKDIR /app
 # Install no OS build tools or third-party Python packages.
 COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --no-deps -r requirements.txt \
-    && groupadd --system app \
-    && useradd --system --gid app --home-dir /app app
+    && groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --no-create-home app
 
 COPY app/mock_provider.py ./mock_provider.py
 

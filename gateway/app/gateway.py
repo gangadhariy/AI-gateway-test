@@ -51,7 +51,7 @@ def env_float(name: str, default: float, minimum: float = 0.0) -> float:
 
 
 PORT = env_int("PORT", 8000, 1)
-PROVIDER_URL = os.getenv("PROVIDER_URL", "http://mock-provider:8001").rstrip("/")
+PROVIDER_URL = os.getenv("PROVIDER_URL", "http://mock-llm:9000").rstrip("/")
 PROVIDER_API_KEY = os.getenv("PROVIDER_API_KEY", "")
 PROVIDER_TIMEOUT_SECONDS = env_float("PROVIDER_TIMEOUT_SECONDS", 8.0, 0.001)
 REQUEST_DEADLINE_SECONDS = env_float("REQUEST_DEADLINE_SECONDS", 20.0, 0.001)
