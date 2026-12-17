@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir --no-deps -r requirements.txt \
 
 COPY app/mock_provider.py ./mock_provider.py
 
-USER app
+USER 10001:10001
 EXPOSE 9000
 
 CMD ["python", "mock_provider.py"]

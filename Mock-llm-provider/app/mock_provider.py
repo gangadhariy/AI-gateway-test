@@ -9,10 +9,10 @@ Run:
     python mock_provider.py
 
 Default address:
-    http://localhost:8001
+    http://localhost:8000
 
 Gateway configuration:
-    PROVIDER_URL=http://mock-provider:8001
+    PROVIDER_URL=http://mock-provider:8000
 
 Runtime failure controls (keep this service internal to the local cluster):
     GET  /admin/scenario

@@ -1,8 +1,12 @@
 replicaCount: 2
 
+namespace:
+  create: true
+  name: ai-gateway
+
 image:
   repository: gangadhariy/ai-gateway
-  tag: "v1"
+  tag: "v3"
   pullPolicy: IfNotPresent
 
 service:
@@ -49,3 +53,24 @@ containerSecurityContext:
       - ALL
 
 terminationGracePeriodSeconds: 25
+
+config:
+  PORT: "8000"
+  PROVIDER_URL: "http://mock-llm.llm-ns.svc.cluster.local:9000"
+
+  PROVIDER_TIMEOUT_SECONDS: "8.0"
+  REQUEST_DEADLINE_SECONDS: "20.0"
+
+  MAX_RETRIES: "2"
+  RETRY_BASE_DELAY_SECONDS: "0.2"
+  RETRY_MAX_DELAY_SECONDS: "2.0"
+
+  CIRCUIT_FAILURE_THRESHOLD: "5"
+  CIRCUIT_RECOVERY_SECONDS: "15.0"
+
+  MAX_CONCURRENT_REQUESTS: "100"
+  CONCURRENCY_WAIT_SECONDS: "1.0"
+  HTTP_MAX_CONNECTIONS: "100"
+
+  LOG_LEVEL: "INFO"
+  METRICS_PATH: "/metrics"

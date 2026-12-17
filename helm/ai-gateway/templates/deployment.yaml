@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ai-gateway
+  namespace: {{ .Values.namespace.name }}
   labels:
     app: ai-gateway
 spec:

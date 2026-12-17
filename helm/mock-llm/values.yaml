@@ -1,8 +1,12 @@
 replicaCount: 1
 
+namespace:
+  create: true
+  name: llm-ns
+
 image:
   repository: gangadhariy/mock-llm
-  tag: "v1"
+  tag: "v3"
   pullPolicy: IfNotPresent
 
 service:
@@ -36,3 +40,20 @@ containerSecurityContext:
       - ALL
 
 terminationGracePeriodSeconds: 20
+
+config:
+  HOST: "0.0.0.0"
+  PORT: "9000"
+
+  # Normal operation
+  BASE_LATENCY_MS: "150"
+  FAILURE_RATE: "0.0"
+  RATE_LIMIT_RATE: "0.0"
+  RETRY_AFTER_SECONDS: "1"
+
+  # Additional latency simulation
+  EXTRA_LATENCY_MS: "0"
+  LATENCY_JITTER_MS: "0"
+
+  # Temporary provider outage
+  UNAVAILABLE_SECONDS: "0"
