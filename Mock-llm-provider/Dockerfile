@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir --no-deps -r requirements.txt \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home app
 
+
 COPY app/mock_provider.py ./mock_provider.py
 
 USER 10001:10001
