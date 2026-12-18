@@ -1,0 +1,11 @@
+Scenario: timeout
+Date: 12/18/2026 21:17:38
+
+Total requests: 5
+Successful: 0
+Failed: 5
+Average latency: 20.224 seconds
+
+HTTP status breakdown:
+HTTP 504: 5
+

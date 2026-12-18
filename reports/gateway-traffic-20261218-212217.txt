@@ -1,0 +1,11 @@
+Scenario: down
+Date: 12/18/2026 21:22:46
+
+Total requests: 7
+Successful: 0
+Failed: 7
+Average latency: 3.596 seconds
+
+HTTP status breakdown:
+HTTP 0: 7
+
