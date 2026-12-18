@@ -184,6 +184,11 @@ class UpstreamTimeoutError(Exception):
 class UpstreamUnavailableError(Exception):
     pass
 
+class UpstreamRateLimitError(Exception):
+    def __init__(self, retry_after: str = "1"):
+        self.retry_after = retry_after
+        super().__init__("provider rate limit exceeded")
+
 
 class UpstreamRejectedError(Exception):
     def __init__(self, status_code: int, message: str):
@@ -289,22 +294,39 @@ class ProviderClient:
                     PROVIDER_REQUESTS.labels(outcome=str(response.status_code)).inc()
 
                     if response.status_code == 429 or response.status_code >= 500:
-                        kind = "rate_limited" if response.status_code == 429 else "server_error"
+                        status_code = response.status_code
+                        retry_after = response.headers.get("Retry-After", "1")
+
+                        kind = "rate_limited" if status_code == 429 else "server_error"
                         PROVIDER_ERRORS.labels(kind=kind).inc()
+
                         if attempt < MAX_RETRIES:
                             RETRIES.inc()
-                            retry_after = response.headers.get("Retry-After")
+
                             try:
-                                requested_delay = float(retry_after) if retry_after else self.backoff(attempt)
+                                requested_delay = (
+                                    float(retry_after)
+                                    if status_code == 429
+                                    else self.backoff(attempt)
+                                )
                             except ValueError:
                                 requested_delay = self.backoff(attempt)
+
                             delay = min(max(0.0, requested_delay), RETRY_MAX_DELAY_SECONDS)
+
                             if time.monotonic() + delay >= deadline:
-                                raise UpstreamTimeoutError("request deadline reached during retry backoff")
+                                raise UpstreamTimeoutError(
+                                    "request deadline reached during retry backoff"
+                                )
+
                             await asyncio.sleep(delay)
                             continue
+
+                        if status_code == 429:
+                            raise UpstreamRateLimitError(retry_after)
+
                         raise UpstreamUnavailableError(
-                            f"provider returned HTTP {response.status_code}"
+                            f"provider returned HTTP {status_code}"
                         )
 
                     if response.is_error:
@@ -504,10 +526,12 @@ async def prometheus_metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+
 @app.post("/v1/chat/completions")
 async def chat_completions(body: ChatCompletionRequest, request: Request):
     if shutting_down or provider is None or capacity is None:
         raise HTTPException(status_code=503, detail="gateway is not ready")
+
     if body.stream:
         raise HTTPException(
             status_code=400,
@@ -545,6 +569,7 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise UpstreamTimeoutError("overall request deadline exceeded")
+
             result = await asyncio.wait_for(
                 provider.complete(payload, deadline),
                 timeout=remaining,
@@ -554,25 +579,59 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
 
         except asyncio.TimeoutError:
             PROVIDER_ERRORS.labels(kind="request_deadline").inc()
-            raise HTTPException(status_code=504, detail="overall request deadline exceeded")
+            raise HTTPException(
+                status_code=504,
+                detail="overall request deadline exceeded",
+            )
+
         except CircuitOpenError:
             raise HTTPException(
                 status_code=503,
                 detail="upstream circuit is open; retry later",
                 headers={"Retry-After": str(max(1, int(CIRCUIT_RECOVERY_SECONDS)))},
             )
+
         except UpstreamTimeoutError:
-            raise HTTPException(status_code=504, detail="upstream provider timed out")
+            raise HTTPException(
+                status_code=504,
+                detail="upstream provider timed out",
+            )
+
+        except UpstreamRateLimitError as exc:
+            log_event(
+                logging.WARNING,
+                "provider_rate_limit_exhausted",
+                request_id=request_id,
+            )
+            raise HTTPException(
+                status_code=429,
+                detail="upstream provider rate limit exceeded",
+                headers={"Retry-After": exc.retry_after},
+            )
+
         except UpstreamUnavailableError as exc:
-            log_event(logging.WARNING, "provider_unavailable", request_id=request_id, error=str(exc))
-            raise HTTPException(status_code=502, detail="upstream provider unavailable")
+            log_event(
+                logging.WARNING,
+                "provider_unavailable",
+                request_id=request_id,
+                error=str(exc),
+            )
+            raise HTTPException(
+                status_code=502,
+                detail="upstream provider unavailable",
+            )
+
         except UpstreamRejectedError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=str(exc))
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=str(exc),
+            )
 
     finally:
         IN_FLIGHT.dec()
         if acquired:
             capacity.release()
+
 
 
 # ---------------------------------------------------------------------------
