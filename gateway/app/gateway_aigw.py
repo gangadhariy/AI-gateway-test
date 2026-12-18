@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import random
-import signal
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -33,7 +32,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 
 
 # ---------------------------------------------------------------------------
-# Configuration
+# Configuration helpers
 # ---------------------------------------------------------------------------
 
 def env_int(name: str, default: int, minimum: int = 0) -> int:
@@ -50,24 +49,55 @@ def env_float(name: str, default: float, minimum: float = 0.0) -> float:
     return value
 
 
-PORT = env_int("PORT", 8000, 1)
-PROVIDER_URL = os.getenv("PROVIDER_URL", "http://mock-llm:9000").rstrip("/")
-PROVIDER_API_KEY = os.getenv("PROVIDER_API_KEY", "")
-PROVIDER_TIMEOUT_SECONDS = env_float("PROVIDER_TIMEOUT_SECONDS", 8.0, 0.001)
-REQUEST_DEADLINE_SECONDS = env_float("REQUEST_DEADLINE_SECONDS", 20.0, 0.001)
-MAX_RETRIES = env_int("MAX_RETRIES", 2)
-RETRY_BASE_DELAY_SECONDS = env_float("RETRY_BASE_DELAY_SECONDS", 0.2)
-RETRY_MAX_DELAY_SECONDS = env_float("RETRY_MAX_DELAY_SECONDS", 2.0)
-CIRCUIT_FAILURE_THRESHOLD = env_int("CIRCUIT_FAILURE_THRESHOLD", 5, 1)
-CIRCUIT_RECOVERY_SECONDS = env_float("CIRCUIT_RECOVERY_SECONDS", 15.0, 0.001)
-MAX_CONCURRENT_REQUESTS = env_int("MAX_CONCURRENT_REQUESTS", 100, 1)
-CONCURRENCY_WAIT_SECONDS = env_float("CONCURRENCY_WAIT_SECONDS", 1.0)
-HTTP_MAX_CONNECTIONS = env_int("HTTP_MAX_CONNECTIONS", MAX_CONCURRENT_REQUESTS, 1)
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
-METRICS_PATH = os.getenv("METRICS_PATH", "/metrics")
+# ---------------------------------------------------------------------------
+# Gateway configuration
+# All environment keys and their corresponding Python configuration variables
+# use the AIGW prefix. Defaults are unchanged from the previous implementation.
+# ---------------------------------------------------------------------------
 
-if RETRY_MAX_DELAY_SECONDS < RETRY_BASE_DELAY_SECONDS:
-    raise ValueError("RETRY_MAX_DELAY_SECONDS must be >= RETRY_BASE_DELAY_SECONDS")
+AIGW_PORT = env_int("AIGW_PORT", 8000, 1)
+AIGW_LLM_PROVIDER_URL = os.getenv(
+    "AIGW_LLM_PROVIDER_URL", "http://mock-llm:9000"
+).rstrip("/")
+AIGW_LLM_PROVIDER_API_KEY = os.getenv("AIGW_LLM_PROVIDER_API_KEY", "")
+AIGW_LLM_PROVIDER_TIMEOUT_SECONDS = env_float(
+    "AIGW_LLM_PROVIDER_TIMEOUT_SECONDS", 8.0, 0.001
+)
+AIGW_REQUEST_TIMEOUT_SECONDS = env_float(
+    "AIGW_REQUEST_TIMEOUT_SECONDS", 20.0, 0.001
+)
+AIGW_UPSTREAM_MAX_RETRIES = env_int("AIGW_UPSTREAM_MAX_RETRIES", 2)
+AIGW_RETRY_INITIAL_BACKOFF_SECONDS = env_float(
+    "AIGW_RETRY_INITIAL_BACKOFF_SECONDS", 0.2
+)
+AIGW_RETRY_MAX_BACKOFF_SECONDS = env_float(
+    "AIGW_RETRY_MAX_BACKOFF_SECONDS", 2.0
+)
+AIGW_CIRCUIT_BREAKER_FAILURE_THRESHOLD = env_int(
+    "AIGW_CIRCUIT_BREAKER_FAILURE_THRESHOLD", 5, 1
+)
+AIGW_CIRCUIT_BREAKER_RECOVERY_SECONDS = env_float(
+    "AIGW_CIRCUIT_BREAKER_RECOVERY_SECONDS", 15.0, 0.001
+)
+AIGW_MAX_IN_FLIGHT_REQUESTS = env_int(
+    "AIGW_MAX_IN_FLIGHT_REQUESTS", 100, 1
+)
+AIGW_CAPACITY_WAIT_TIMEOUT_SECONDS = env_float(
+    "AIGW_CAPACITY_WAIT_TIMEOUT_SECONDS", 1.0
+)
+AIGW_LLM_PROVIDER_MAX_CONNECTIONS = env_int(
+    "AIGW_LLM_PROVIDER_MAX_CONNECTIONS", AIGW_MAX_IN_FLIGHT_REQUESTS, 1
+)
+AIGW_LOG_LEVEL = os.getenv("AIGW_LOG_LEVEL", "INFO").upper()
+AIGW_PROMETHEUS_METRICS_PATH = os.getenv(
+    "AIGW_PROMETHEUS_METRICS_PATH", "/metrics"
+)
+
+if AIGW_RETRY_MAX_BACKOFF_SECONDS < AIGW_RETRY_INITIAL_BACKOFF_SECONDS:
+    raise ValueError(
+        "AIGW_RETRY_MAX_BACKOFF_SECONDS must be >= "
+        "AIGW_RETRY_INITIAL_BACKOFF_SECONDS"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +121,7 @@ class ChatCompletionRequest(BaseModel):
 # Structured logging
 # ---------------------------------------------------------------------------
 
-logging.basicConfig(level=LOG_LEVEL, format="%(message)s")
+logging.basicConfig(level=AIGW_LOG_LEVEL, format="%(message)s")
 logger = logging.getLogger("ai-gateway")
 
 
@@ -108,6 +138,7 @@ def log_event(level: int, event: str, **fields: Any) -> None:
 
 # ---------------------------------------------------------------------------
 # Prometheus metrics
+# Metric names are intentionally unchanged to preserve existing dashboards.
 # ---------------------------------------------------------------------------
 
 REQUESTS = Counter(
@@ -184,6 +215,7 @@ class UpstreamTimeoutError(Exception):
 class UpstreamUnavailableError(Exception):
     pass
 
+
 class UpstreamRateLimitError(Exception):
     def __init__(self, retry_after: str = "1"):
         self.retry_after = retry_after
@@ -210,7 +242,7 @@ class CircuitBreaker:
     async def before_call(self) -> None:
         async with self.lock:
             if self.state == "open":
-                if time.monotonic() - self.opened_at < CIRCUIT_RECOVERY_SECONDS:
+                if time.monotonic() - self.opened_at < AIGW_CIRCUIT_BREAKER_RECOVERY_SECONDS:
                     raise CircuitOpenError("upstream circuit is open")
                 self.state = "half_open"
                 self.probe_in_progress = False
@@ -232,7 +264,10 @@ class CircuitBreaker:
         async with self.lock:
             self.probe_in_progress = False
             self.failures += 1
-            if self.state == "half_open" or self.failures >= CIRCUIT_FAILURE_THRESHOLD:
+            if (
+                self.state == "half_open"
+                or self.failures >= AIGW_CIRCUIT_BREAKER_FAILURE_THRESHOLD
+            ):
                 self.state = "open"
                 self.opened_at = time.monotonic()
                 CIRCUIT_STATE.set(1)
@@ -250,10 +285,10 @@ class CircuitBreaker:
 class ProviderClient:
     def __init__(self) -> None:
         self.http = httpx.AsyncClient(
-            timeout=httpx.Timeout(PROVIDER_TIMEOUT_SECONDS),
+            timeout=httpx.Timeout(AIGW_LLM_PROVIDER_TIMEOUT_SECONDS),
             limits=httpx.Limits(
-                max_connections=HTTP_MAX_CONNECTIONS,
-                max_keepalive_connections=min(HTTP_MAX_CONNECTIONS, 20),
+                max_connections=AIGW_LLM_PROVIDER_MAX_CONNECTIONS,
+                max_keepalive_connections=min(AIGW_LLM_PROVIDER_MAX_CONNECTIONS, 20),
             ),
         )
         self.breaker = CircuitBreaker()
@@ -265,28 +300,28 @@ class ProviderClient:
     def backoff(attempt: int) -> float:
         # Full jitter avoids synchronized retry storms across gateway replicas.
         ceiling = min(
-            RETRY_MAX_DELAY_SECONDS,
-            RETRY_BASE_DELAY_SECONDS * (2 ** attempt),
+            AIGW_RETRY_MAX_BACKOFF_SECONDS,
+            AIGW_RETRY_INITIAL_BACKOFF_SECONDS * (2 ** attempt),
         )
         return random.uniform(0.0, ceiling) if ceiling > 0 else 0.0
 
     async def complete(self, payload: dict[str, Any], deadline: float) -> dict[str, Any]:
         await self.breaker.before_call()
         headers = {"Content-Type": "application/json"}
-        if PROVIDER_API_KEY:
-            headers["Authorization"] = f"Bearer {PROVIDER_API_KEY}"
+        if AIGW_LLM_PROVIDER_API_KEY:
+            headers["Authorization"] = f"Bearer {AIGW_LLM_PROVIDER_API_KEY}"
 
         try:
-            for attempt in range(MAX_RETRIES + 1):
+            for attempt in range(AIGW_UPSTREAM_MAX_RETRIES + 1):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise UpstreamTimeoutError("overall request deadline exceeded")
 
-                timeout = min(PROVIDER_TIMEOUT_SECONDS, remaining)
+                timeout = min(AIGW_LLM_PROVIDER_TIMEOUT_SECONDS, remaining)
                 try:
                     ACTIVE_UPSTREAM.inc()
                     response = await self.http.post(
-                        f"{PROVIDER_URL}/v1/chat/completions",
+                        f"{AIGW_LLM_PROVIDER_URL}/v1/chat/completions",
                         json=payload,
                         headers=headers,
                         timeout=httpx.Timeout(timeout),
@@ -300,7 +335,7 @@ class ProviderClient:
                         kind = "rate_limited" if status_code == 429 else "server_error"
                         PROVIDER_ERRORS.labels(kind=kind).inc()
 
-                        if attempt < MAX_RETRIES:
+                        if attempt < AIGW_UPSTREAM_MAX_RETRIES:
                             RETRIES.inc()
 
                             try:
@@ -312,7 +347,10 @@ class ProviderClient:
                             except ValueError:
                                 requested_delay = self.backoff(attempt)
 
-                            delay = min(max(0.0, requested_delay), RETRY_MAX_DELAY_SECONDS)
+                            delay = min(
+                                max(0.0, requested_delay),
+                                AIGW_RETRY_MAX_BACKOFF_SECONDS,
+                            )
 
                             if time.monotonic() + delay >= deadline:
                                 raise UpstreamTimeoutError(
@@ -344,7 +382,9 @@ class ProviderClient:
 
                     if not isinstance(result, dict):
                         PROVIDER_ERRORS.labels(kind="invalid_response").inc()
-                        raise UpstreamUnavailableError("provider response must be a JSON object")
+                        raise UpstreamUnavailableError(
+                            "provider response must be a JSON object"
+                        )
 
                     await self.breaker.success()
                     return result
@@ -352,7 +392,10 @@ class ProviderClient:
                 except httpx.TimeoutException as exc:
                     PROVIDER_ERRORS.labels(kind="timeout").inc()
                     PROVIDER_REQUESTS.labels(outcome="timeout").inc()
-                    if attempt < MAX_RETRIES and time.monotonic() < deadline:
+                    if (
+                        attempt < AIGW_UPSTREAM_MAX_RETRIES
+                        and time.monotonic() < deadline
+                    ):
                         RETRIES.inc()
                         delay = self.backoff(attempt)
                         if time.monotonic() + delay < deadline:
@@ -363,7 +406,7 @@ class ProviderClient:
                 except httpx.RequestError as exc:
                     PROVIDER_ERRORS.labels(kind="connection").inc()
                     PROVIDER_REQUESTS.labels(outcome="connection_error").inc()
-                    if attempt < MAX_RETRIES:
+                    if attempt < AIGW_UPSTREAM_MAX_RETRIES:
                         RETRIES.inc()
                         delay = self.backoff(attempt)
                         if time.monotonic() + delay < deadline:
@@ -378,7 +421,11 @@ class ProviderClient:
         except asyncio.CancelledError:
             await self.breaker.abandon_probe()
             raise
-        except (UpstreamTimeoutError, UpstreamUnavailableError):
+        except (
+            UpstreamTimeoutError,
+            UpstreamUnavailableError,
+            UpstreamRateLimitError,
+        ):
             await self.breaker.failure()
             raise
         except UpstreamRejectedError:
@@ -411,7 +458,11 @@ async def collect_process_metrics() -> None:
             PROCESS_MEMORY_PERCENT.set(process.memory_percent())
             PROCESS_THREADS.set(process.num_threads())
         except (psutil.Error, OSError) as exc:
-            log_event(logging.WARNING, "process_metrics_collection_failed", error=str(exc))
+            log_event(
+                logging.WARNING,
+                "process_metrics_collection_failed",
+                error=str(exc),
+            )
         await asyncio.sleep(5)
 
 
@@ -420,14 +471,14 @@ async def lifespan(app: FastAPI):
     global provider, capacity, resource_metrics_task, shutting_down
     shutting_down = False
     provider = ProviderClient()
-    capacity = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
+    capacity = asyncio.Semaphore(AIGW_MAX_IN_FLIGHT_REQUESTS)
     resource_metrics_task = asyncio.create_task(collect_process_metrics())
     log_event(
         logging.INFO,
         "gateway_started",
-        provider_url=PROVIDER_URL,
-        max_concurrent_requests=MAX_CONCURRENT_REQUESTS,
-        request_deadline_seconds=REQUEST_DEADLINE_SECONDS,
+        provider_url=AIGW_LLM_PROVIDER_URL,
+        max_concurrent_requests=AIGW_MAX_IN_FLIGHT_REQUESTS,
+        request_deadline_seconds=AIGW_REQUEST_TIMEOUT_SECONDS,
     )
     try:
         yield
@@ -481,7 +532,7 @@ async def request_observability(request: Request, call_next):
     finally:
         elapsed = time.perf_counter() - started
         path = request.url.path
-        if path != METRICS_PATH:
+        if path != AIGW_PROMETHEUS_METRICS_PATH:
             REQUESTS.labels(request.method, path, str(status_code)).inc()
             REQUEST_LATENCY.labels(request.method, path).observe(elapsed)
         log_event(
@@ -502,7 +553,7 @@ async def root():
         "status": "running",
         "docs": "/docs",
         "health": "/health/ready",
-        "metrics": METRICS_PATH,
+        "metrics": AIGW_PROMETHEUS_METRICS_PATH,
     }
 
 
@@ -521,10 +572,9 @@ async def readiness():
     return {"status": "ready"}
 
 
-@app.get(METRICS_PATH)
+@app.get(AIGW_PROMETHEUS_METRICS_PATH)
 async def prometheus_metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
-
 
 
 @app.post("/v1/chat/completions")
@@ -542,13 +592,13 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
     IN_FLIGHT.inc()
     acquired = False
     waiting = True
-    deadline = time.monotonic() + REQUEST_DEADLINE_SECONDS
+    deadline = time.monotonic() + AIGW_REQUEST_TIMEOUT_SECONDS
 
     try:
         QUEUE_WAITING.inc()
         try:
             wait_remaining = min(
-                CONCURRENCY_WAIT_SECONDS,
+                AIGW_CAPACITY_WAIT_TIMEOUT_SECONDS,
                 max(0.0, deadline - time.monotonic()),
             )
             await asyncio.wait_for(capacity.acquire(), timeout=wait_remaining)
@@ -574,7 +624,11 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
                 provider.complete(payload, deadline),
                 timeout=remaining,
             )
-            log_event(logging.INFO, "provider_request_succeeded", request_id=request_id)
+            log_event(
+                logging.INFO,
+                "provider_request_succeeded",
+                request_id=request_id,
+            )
             return JSONResponse(content=result)
 
         except asyncio.TimeoutError:
@@ -588,7 +642,11 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
             raise HTTPException(
                 status_code=503,
                 detail="upstream circuit is open; retry later",
-                headers={"Retry-After": str(max(1, int(CIRCUIT_RECOVERY_SECONDS)))},
+                headers={
+                    "Retry-After": str(
+                        max(1, int(AIGW_CIRCUIT_BREAKER_RECOVERY_SECONDS))
+                    )
+                },
             )
 
         except UpstreamTimeoutError:
@@ -633,7 +691,6 @@ async def chat_completions(body: ChatCompletionRequest, request: Request):
             capacity.release()
 
 
-
 # ---------------------------------------------------------------------------
 # Local process entry point
 # ---------------------------------------------------------------------------
@@ -644,7 +701,7 @@ if __name__ == "__main__":
     uvicorn.run(
         app,
         host="0.0.0.0",
-        port=PORT,
+        port=AIGW_PORT,
         timeout_graceful_shutdown=20,
         access_log=False,
     )
