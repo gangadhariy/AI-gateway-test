@@ -1,6 +1,0 @@
-"Scenario","Request","Status","Seconds","Result","Error","ResponseBody","PSComputerName","RunspaceId","PSShowComputerName","PSSourceJobInstanceId"
-"outage","1","502","0.512","FAIL","The remote server returned an error: (502) Bad Gateway.","","localhost","e5224746-f15a-42ba-840d-6bbba0613411","False","7445d92e-d4ab-4b45-be61-7cd594b1d969"
-"outage","2","502","0.411","FAIL","The remote server returned an error: (502) Bad Gateway.","","localhost","822d9f7c-f288-43ea-aa8a-b2650a7fc21f","False","1fa4d5be-e18e-4e0b-ba25-ebd2af27059e"
-"outage","3","502","0.356","FAIL","The remote server returned an error: (502) Bad Gateway.","","localhost","ef0714fd-d909-4323-b16b-ea6d4ecceb7d","False","ffb6d33f-85e6-4091-83ac-448cfbd9e4fe"
-"outage","4","502","0.419","FAIL","The remote server returned an error: (502) Bad Gateway.","","localhost","7abe13d5-33a8-4b81-8679-0c028041f9bb","False","baca3d32-7358-427a-8b15-b6c1b0b3a280"
-"outage","5","502","0.292","FAIL","The remote server returned an error: (502) Bad Gateway.","","localhost","6baba292-a080-42fd-83f0-8cc6d7b3ea5b","False","a07f0526-a970-4783-b45f-6e81ebb84c9c"

@@ -1,8 +1,0 @@
-"Scenario","Request","Status","Seconds","Result","Error","ResponseBody","PSComputerName","RunspaceId","PSShowComputerName","PSSourceJobInstanceId"
-"down","1","0","0.156","FAIL","The underlying connection was closed: An unexpected error occurred on a receive.","","localhost","5487537a-ca40-4f41-840a-2a274a98593b","False","94cbde97-57f3-4ead-a312-4213d33d2d2a"
-"down","2","0","4.143","FAIL","Unable to connect to the remote server","","localhost","af22daee-38ab-4d3d-8099-20125e92b61e","False","e714b5d2-92f9-4cdc-a152-3798fb268fa1"
-"down","3","0","4.138","FAIL","Unable to connect to the remote server","","localhost","236311ab-6611-4912-b82c-180816a01c9d","False","4ae55571-8b33-49f6-a371-4df89b77871d"
-"down","4","0","4.17","FAIL","Unable to connect to the remote server","","localhost","b3bf8811-78ab-4238-985a-f9a85a1078bb","False","412de237-15fb-4043-9a2b-a9cf722fa4e8"
-"down","5","0","4.152","FAIL","Unable to connect to the remote server","","localhost","f8f4a988-5134-47ce-8b3e-8f6fecb7120a","False","7bfe7e01-5025-4e2a-b935-6cd2dd1ae61f"
-"down","6","0","4.258","FAIL","Unable to connect to the remote server","","localhost","d8f2c015-6cf4-465c-bf19-60493aaf912d","False","4e57b561-ba1b-4ab1-8058-430cff1b08a0"
-"down","7","0","4.156","FAIL","Unable to connect to the remote server","","localhost","e738ab7c-7ee0-44bb-a7bc-c29c0805646a","False","322f09cd-5f89-4ea8-beea-c3dd7aaa5417"

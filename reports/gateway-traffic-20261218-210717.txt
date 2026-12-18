@@ -1,8 +1,0 @@
-AI GATEWAY TRAFFIC TEST REPORT
-Gateway: http://localhost:8000
-Date: 12/18/2026 21:07:17
-Scenario: healthy | Total: 10 | HTTP 000=10 | Average: 0.006s | Maximum: 0.009s
-
-FINAL RESULTS
-Total requests: 10
-HTTP 000: 10
