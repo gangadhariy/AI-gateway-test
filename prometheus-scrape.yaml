@@ -1,7 +1,0 @@
-extraScrapeConfigs: |
-  - job_name: "ai-gateway"
-    scrape_interval: 15s
-    metrics_path: /metrics
-    static_configs:
-      - targets:
-          - "ai-gateway.ai-gateway.svc.cluster.local:8000"
