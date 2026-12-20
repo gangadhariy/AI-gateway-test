@@ -75,3 +75,35 @@ config:
 
   AIGW_LOG_LEVEL: "INFO"
   AIGW_PROMETHEUS_METRICS_PATH: "/metrics"
+
+
+networkPolicy:
+  enabled: true
+
+  ingress:
+    # Allow existing Gateway clients on port 8000.
+    allowAllClients: true
+
+    # Allow Prometheus to scrape /metrics.
+    prometheus:
+      enabled: true
+      namespace: default
+      podSelector:
+        matchLabels:
+          app: prometheus-server
+
+  egress:
+    provider:
+      namespace: llm-ns
+      podSelector:
+        matchLabels:
+          app: mock-llm
+      port: 9000
+
+    dns:
+      namespace: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+      port: 53
+

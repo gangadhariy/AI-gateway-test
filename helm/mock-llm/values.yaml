@@ -57,3 +57,16 @@ config:
 
   # Temporary provider outage
   UNAVAILABLE_SECONDS: "0"
+
+
+
+networkPolicy:
+  enabled: true
+
+  ingress:
+    gateway:
+      namespace: ai-gateway
+      podSelector:
+        matchLabels:
+          app: ai-gateway
+      port: 9000

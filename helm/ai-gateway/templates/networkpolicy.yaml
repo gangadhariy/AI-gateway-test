@@ -1,0 +1,63 @@
+
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-network-policy
+  namespace: {{ .Release.Namespace }}
+
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-gateway
+
+  policyTypes:
+    - Ingress
+    - Egress
+
+  ingress:
+    {{- if .Values.networkPolicy.ingress.allowAllClients }}
+    # Allow Gateway clients and Prometheus on port 8000.
+    - ports:
+        - protocol: TCP
+          port: 8000
+    {{- else }}
+    # Allow Prometheus specifically.
+    {{- if .Values.networkPolicy.ingress.prometheus.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingress.prometheus.namespace }}
+          podSelector:
+            {{- toYaml .Values.networkPolicy.ingress.prometheus.podSelector | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: 8000
+    {{- end }}
+    {{- end }}
+
+  egress:
+    # Gateway to Mock LLM Provider.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.egress.provider.namespace }}
+          podSelector:
+            {{- toYaml .Values.networkPolicy.egress.provider.podSelector | nindent 12 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.egress.provider.port }}
+
+    # Gateway to DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.egress.dns.namespace }}
+          podSelector:
+            {{- toYaml .Values.networkPolicy.egress.dns.podSelector | nindent 12 }}
+      ports:
+        - protocol: UDP
+          port: {{ .Values.networkPolicy.egress.dns.port }}
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.egress.dns.port }}
+{{- end }}
