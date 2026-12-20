@@ -575,7 +575,6 @@ Additional project documentation is available in the `docs/` directory.
 | Document | Description |
 |---|---|
 | [Architecture](docs/architecture.md) | Detailed application architecture, request flow, reliability and monitoring |
-| [Incident Report](docs/incident-report.md) | Incident simulation, investigation, root cause and resolution |
 | [AI Usage](docs/ai-usage.md) | Disclosure of AI assistance during project development |
 
 ## 17. Project Outcome
