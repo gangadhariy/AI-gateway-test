@@ -37,10 +37,26 @@ if ! command -v docker >/dev/null 2>&1; then
   run_sudo apt-get install -y docker.io
 fi
 if command -v systemctl >/dev/null 2>&1; then run_sudo systemctl enable --now docker; fi
+# Check Docker access and configure permissions if required
 if ! docker info >/dev/null 2>&1; then
-  echo "Docker is installed but this user cannot access Docker." >&2
-  echo 'Run: sudo usermod -aG docker "$USER" ; log out and back in, then rerun.' >&2
-  exit 1
+  echo "Docker is installed, but the current user cannot access it."
+
+  if [[ "${EUID}" -eq 0 ]]; then
+    die "Docker is not accessible even as root. Check Docker service status."
+  fi
+
+  echo "Adding user '$USER' to the Docker group..."
+  run_sudo usermod -aG docker "$USER"
+
+  echo ""
+  echo "Docker group membership updated successfully."
+  echo "IMPORTANT: Log out of your Ubuntu session and reconnect."
+  echo "Then rerun the setup script:"
+  echo "  cd ~/AI-gateway-test"
+  echo "  ./Setup-Automation/setup.sh"
+  echo ""
+  echo "Setup paused. No Kubernetes deployment has been started."
+  exit 0
 fi
 
 if ! command -v kubectl >/dev/null 2>&1; then
