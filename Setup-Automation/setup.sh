@@ -48,16 +48,19 @@ if ! docker info >/dev/null 2>&1; then
   echo "Adding user '$USER' to the Docker group..."
   run_sudo usermod -aG docker "$USER"
 
-  echo ""
-  echo "Docker group membership updated successfully."
-  echo "IMPORTANT: Log out of your Ubuntu session and reconnect."
-  echo "Then rerun the setup script:"
-  echo "  cd ~/AI-gateway-test"
-  echo "  ./Setup-Automation/setup.sh"
-  echo ""
-  echo "Setup paused. No Kubernetes deployment has been started."
-  exit 0
+  echo "Activating Docker group membership..."
+  exec newgrp docker
 fi
+
+echo "Waiting 5 seconds for Docker group activation..."
+sleep 5
+
+# Verify Docker access
+if ! docker info >/dev/null 2>&1; then
+  die "Docker access is unavailable. Check Docker service and group permissions."
+fi
+
+echo "Docker access successfully verified."
 
 if ! command -v kubectl >/dev/null 2>&1; then
   arch="$(uname -m)"
