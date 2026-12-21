@@ -111,24 +111,37 @@ function Install-WinGetPackage {
     Write-Host "$Name installed successfully." -ForegroundColor Green
 }
 
+
 function Ensure-Namespace {
     param([string]$Namespace)
 
-    kubectl --context $Context get namespace $Namespace *> $null
+    Write-Host "`nChecking Kubernetes namespace: $Namespace"
 
-    if ($LASTEXITCODE -eq 0) {
+    # --ignore-not-found prevents an expected NotFound response
+    # from being treated as an error.
+    $ExistingNamespace = kubectl --context $Context get namespace $Namespace `
+        --ignore-not-found -o name 2>$null
+
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Setup "Unable to check namespace '$Namespace'. Verify Kubernetes cluster connectivity."
+    }
+
+    if ($ExistingNamespace -eq "namespace/$Namespace") {
         Write-Host "Namespace '$Namespace' already exists. Reusing it." -ForegroundColor Yellow
     }
     else {
-        Write-Host "Creating namespace '$Namespace'..."
+        Write-Host "Namespace '$Namespace' does not exist. Creating it..." -ForegroundColor Yellow
 
         kubectl --context $Context create namespace $Namespace
 
         if ($LASTEXITCODE -ne 0) {
             Stop-Setup "Failed to create namespace '$Namespace'."
         }
+
+        Write-Host "Namespace '$Namespace' created successfully." -ForegroundColor Green
     }
 }
+
 
 # ------------------------------------------------------------
 # 1. Validate project files

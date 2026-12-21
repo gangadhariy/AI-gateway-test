@@ -1,0 +1,11 @@
+Scenario: healthy
+Date: 12/21/2026 20:16:29
+
+Total requests: 10
+Successful: 10
+Failed: 0
+Average latency: 0.258 seconds
+
+HTTP status breakdown:
+HTTP 200: 10
+

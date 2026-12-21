@@ -1,4 +1,4 @@
-extraScrapeConfigs: |
+﻿extraScrapeConfigs: |
   - job_name: "ai-gateway"
     scrape_interval: 15s
     metrics_path: /metrics
