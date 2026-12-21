@@ -13,7 +13,7 @@ CONTEXT="kind-${CLUSTER_NAME}"
 GATEWAY_IMAGE="gangadhariy/ai-gateway"
 GATEWAY_TAG="v1.1.1"
 MOCK_IMAGE="gangadhariy/mock-llm"
-MOCK_TAG="v1.1.0"
+MOCK_TAG="v3"
 CREDENTIALS_FILE="$SCRIPT_DIR/grafana-credentials.txt"
 
 step() { printf '\n\033[1;36m=== %s ===\033[0m\n' "$1"; }
@@ -49,7 +49,7 @@ if ! docker info >/dev/null 2>&1; then
   run_sudo usermod -aG docker "$USER"
 
   echo "Activating Docker group membership..."
-  exec newgrp docker
+  exec newgrp docker -c "sleep 5; exec bash '$SCRIPT_DIR/setup.sh'"
 fi
 
 echo "Waiting 5 seconds for Docker group activation..."
